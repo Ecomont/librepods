@@ -289,4 +289,7 @@
     <string name="eq_low">Low</string>
     <string name="eq_mid">Mid</string>
     <string name="eq_high">High</string>
+    <string name="case_battery_alert_channel">AirPods case battery</string>
+    <string name="case_battery_alert_title">AirPods case battery low</string>
+    <string name="case_battery_alert_body">The charging case has %1$d%% battery left.</string>
 </resources>

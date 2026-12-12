@@ -58,7 +58,8 @@ class BLEManager(private val context: Context) {
         val isCaseCharging: Boolean = false,
         val lidOpen: Boolean = false,
         val color: String = "Unknown",
-        val connectionState: String = "Unknown"
+        val connectionState: String = "Unknown",
+        val freshCaseBattery: Int? = caseBattery
     )
 
     fun getMostRecentStatus(): AirPodsStatus? {
@@ -71,6 +72,7 @@ class BLEManager(private val context: Context) {
         fun onLidStateChanged(lidOpen: Boolean)
         fun onEarStateChanged(device: AirPodsStatus, leftInEar: Boolean, rightInEar: Boolean)
         fun onBatteryChanged(device: AirPodsStatus)
+        fun onCaseBatteryReading(level: Int, charging: Boolean)
         fun onDeviceDisappeared()
     }
 
@@ -285,6 +287,9 @@ class BLEManager(private val context: Context) {
             deviceStatusMap[address] = parsedStatus
 
             airPodsStatusListener?.let { listener ->
+                parsedStatus.freshCaseBattery?.let { level ->
+                    listener.onCaseBatteryReading(level, parsedStatus.isCaseCharging)
+                }
                 if (previousStatus == null) {
                     listener.onBroadcastFromNewAddress(parsedStatus)
                     Log.d(TAG, "New AirPods device detected: $address")
@@ -361,12 +366,11 @@ class BLEManager(private val context: Context) {
         val rawCaseBatteryByte = decrypted[3].toInt() and 0xFF
         val (isCaseCharging, rawCaseBattery) = formatBattery(rawCaseBatteryByte)
 
-        val caseBattery = if (rawCaseBatteryByte == 0xFF || (isCaseCharging && rawCaseBattery == 127)) {
-            lastValidCaseBatteryMap[address]
-        } else {
-            lastValidCaseBatteryMap[address] = rawCaseBattery
-            rawCaseBattery
+        val freshCaseBattery = rawCaseBattery.takeIf { it in 0..100 }
+        if (freshCaseBattery != null) {
+            lastValidCaseBatteryMap[address] = freshCaseBattery
         }
+        val caseBattery = freshCaseBattery ?: lastValidCaseBatteryMap[address]
 
         val lidOpen = ((lid shr 3) and 0x01) == 0
 
@@ -378,6 +382,7 @@ class BLEManager(private val context: Context) {
             leftBattery = leftBattery,
             rightBattery = rightBattery,
             caseBattery = caseBattery,
+            freshCaseBattery = freshCaseBattery,
             isLeftInEar = isLeftInEar,
             isRightInEar = isRightInEar,
             isLeftCharging = isLeftCharging,

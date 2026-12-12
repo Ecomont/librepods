@@ -234,6 +234,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     private var handleIncomingCallOnceConnected = false
 
     lateinit var bleManager: BLEManager
+    private lateinit var caseBatteryAlert: CaseBatteryAlert
 
     companion object {
         init {
@@ -345,6 +346,10 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             Log.d(TAG, "Battery changed")
         }
 
+        override fun onCaseBatteryReading(level: Int, charging: Boolean) {
+            caseBatteryAlert.onReading(macAddress, level, charging)
+        }
+
         override fun onDeviceDisappeared() {
             Log.d(TAG, "All disappeared")
             updateNotificationContent(
@@ -378,6 +383,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
         sharedPreferences = getSharedPreferences("settings", MODE_PRIVATE)
         initializeConfig()
+        caseBatteryAlert = CaseBatteryAlert(this, sharedPreferences)
 
         aacpManager = AACPManager()
         initializeAACPManagerCallback()
@@ -859,6 +865,14 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             @SuppressLint("MissingPermission")
             override fun onBatteryInfoReceived(batteryInfo: ByteArray) {
                 batteryNotification.setBattery(batteryInfo)
+                if (batteryInfo.size == 22) {
+                    val case = batteryNotification.getBattery().find { it.component == BatteryComponent.CASE }
+                    when (case?.status) {
+                        BatteryStatus.NOT_CHARGING -> caseBatteryAlert.onReading(macAddress, case.level, false)
+                        BatteryStatus.CHARGING, BatteryStatus.OPTIMIZED_CHARGING ->
+                            caseBatteryAlert.onReading(macAddress, case.level, true)
+                    }
+                }
                 sendBroadcast(Intent(AirPodsNotifications.BATTERY_DATA).apply {
                     putParcelableArrayListExtra("data", ArrayList(batteryNotification.getBattery()))
                     setPackage(packageName)
